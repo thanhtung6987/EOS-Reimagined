@@ -78,12 +78,13 @@ const u16 default_discovery_port_last = 55798;
 // advertisement goes out immediately, so discovery does not wait out an interval; the timeout is
 // several intervals so a single lost datagram never drops a live peer.
 const std::chrono::milliseconds advertise_interval(2000);
-const std::chrono::milliseconds peer_timeout(10000);
+const std::chrono::milliseconds peer_timeout(60000);
+const std::chrono::milliseconds stale_peer_replace_timeout(10000);
 
 // How long we keep trying to reach a peer that answered our game, and how long a peer has to finish
 // proving who it is before we stop holding a socket open for it.
-const std::chrono::milliseconds dial_timeout(5000);
-const std::chrono::milliseconds handshake_timeout(5000);
+const std::chrono::milliseconds dial_timeout(15000);
+const std::chrono::milliseconds handshake_timeout(15000);
 
 // A peer that will not take its bytes eventually has to go: if it lets this much pile up it is not
 // keeping up with us, and buffering more would only postpone the same conclusion while growing
@@ -790,14 +791,17 @@ bool message_router::adopt_peer(const std::string& id, socket connection,
         net_reason("handshake", id, "invalid_identity", !id.empty(), true);
         return false;
     }
-    if (peers_.find(id) != peers_.end()) {
-        // Already connected. Refuse a second connection under this id rather than replacing the live
-        // one: even a peer that does hold the key must not be able to displace its own established
-        // session, or a reconnect race would tear down a working one. If the existing connection is
-        // actually dead, it is dropped when its stream next reads closed, and the peer's next
-        // advertisement dials a clean one. The refused socket closes here.
-        net_reason("handshake", id, "duplicate_peer", true, true);
-        return false;
+    std::map<std::string, peer>::iterator existing = peers_.find(id);
+    if (existing != peers_.end()) {
+        // If the existing connection is active, refuse a second one to avoid reconnect races.
+        // If it has been silent past stale_peer_replace_timeout while the same key just finished a
+        // fresh handshake, replace the zombie socket so rejoining does not wait for the 60s timeout.
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (now - existing->second.last_seen <= stale_peer_replace_timeout) {
+            net_reason("handshake", id, "duplicate_peer", true, true);
+            return false;
+        }
+        drop_peer(id, true, "replaced");
     }
     peer& entry = peers_[id];
     entry.connection = std::move(connection);
