@@ -22,6 +22,9 @@ namespace eosr {
 // Queue an EOS_NotImplemented completion, delivered on the next EOS_Platform_Tick. A game awaiting
 // this callback gets it -- which is the whole point: waiting forever is worse than a clear refusal.
 void stub_complete(void* client_data, completion_delegate delegate, std::size_t info_size);
+void stub_complete_sanctions(void* client_data, completion_delegate delegate,
+                             EOS_ProductUserId target_user_id, EOS_ProductUserId local_user_id,
+                             EOS_EResult result_code);
 
 // Register a notification that never fires, and hand back a real id. The game gets something it can
 // pair a Remove call with, rather than an invalid id it may treat as an error.

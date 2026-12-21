@@ -1,4 +1,5 @@
 #include "core/stub_completion.h"
+#include "eos_sanctions_types.h"
 
 #include <memory>
 
@@ -56,6 +57,26 @@ void stub_complete(void* client_data, completion_delegate delegate, std::size_t 
     callback_info_head* head = static_cast<callback_info_head*>(payload);
     head->ResultCode = EOS_EResult::EOS_NotImplemented;
     head->ClientData = client_data;
+    result->set_done(true);
+    callbacks->add_callback(&owner(), std::move(result));
+}
+
+void stub_complete_sanctions(void* client_data, completion_delegate delegate,
+                             EOS_ProductUserId target_user_id, EOS_ProductUserId local_user_id,
+                             EOS_EResult result_code) {
+    callback_manager* callbacks = engine();
+    if (callbacks == 0 || delegate == 0) {
+        return;
+    }
+    std::unique_ptr<frame_result> result(new frame_result());
+    EOS_Sanctions_QueryActivePlayerSanctionsCallbackInfo* info =
+        static_cast<EOS_Sanctions_QueryActivePlayerSanctionsCallbackInfo*>(
+            result->create_callback(0, sizeof(EOS_Sanctions_QueryActivePlayerSanctionsCallbackInfo),
+                                    delegate));
+    info->ResultCode = result_code;
+    info->ClientData = client_data;
+    info->TargetUserId = target_user_id;
+    info->LocalUserId = local_user_id;
     result->set_done(true);
     callbacks->add_callback(&owner(), std::move(result));
 }
