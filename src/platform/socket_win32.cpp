@@ -6,6 +6,7 @@
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mswsock.h>
 
 namespace eosr {
 namespace platform {
@@ -36,6 +37,37 @@ static void fill_sockaddr(sockaddr_in& out, const endpoint& addr) {
 
 static endpoint endpoint_of(const sockaddr_in& addr) {
     return endpoint(net_to_host_32(addr.sin_addr.s_addr), net_to_host_16(addr.sin_port));
+}
+
+static void configure_tcp_socket(SOCKET s) {
+    // Disable Nagle's algorithm so small sealed control and reliable P2P frames go out immediately
+    // instead of stalling on Windows delayed-ACK timers (40-200 ms).
+    const int nodelay = 1;
+    static_cast<void>(::setsockopt(s, IPPROTO_TCP, TCP_NODELAY,
+                                   reinterpret_cast<const char*>(&nodelay), sizeof(nodelay)));
+    const int buf_size = 512 * 1024;
+    static_cast<void>(::setsockopt(s, SOL_SOCKET, SO_RCVBUF,
+                                   reinterpret_cast<const char*>(&buf_size), sizeof(buf_size)));
+    static_cast<void>(::setsockopt(s, SOL_SOCKET, SO_SNDBUF,
+                                   reinterpret_cast<const char*>(&buf_size), sizeof(buf_size)));
+}
+
+static void configure_udp_socket(SOCKET s) {
+    // Prevent Windows from reporting WSAECONNRESET on recvfrom() after sending discovery datagrams
+    // to closed loopback/LAN ports, which would abort drain_datagrams() before reading queued P2P
+    // packets.
+#ifdef SIO_UDP_CONNRESET
+    BOOL new_behavior = FALSE;
+    DWORD bytes_returned = 0;
+    static_cast<void>(::WSAIoctl(s, SIO_UDP_CONNRESET,
+                                 &new_behavior, sizeof(new_behavior),
+                                 0, 0, &bytes_returned, 0, 0));
+#endif
+    const int buf_size = 512 * 1024;
+    static_cast<void>(::setsockopt(s, SOL_SOCKET, SO_RCVBUF,
+                                   reinterpret_cast<const char*>(&buf_size), sizeof(buf_size)));
+    static_cast<void>(::setsockopt(s, SOL_SOCKET, SO_SNDBUF,
+                                   reinterpret_cast<const char*>(&buf_size), sizeof(buf_size)));
 }
 
 bool net_init() {
@@ -74,6 +106,7 @@ bool socket::open_udp() {
         last_error_ = map_wsa(WSAGetLastError());
         return false;
     }
+    configure_udp_socket(sock_of(handle_));
     last_error_ = sock_error::none;
     return true;
 }
@@ -84,6 +117,7 @@ bool socket::open_tcp() {
         last_error_ = map_wsa(WSAGetLastError());
         return false;
     }
+    configure_tcp_socket(sock_of(handle_));
     last_error_ = sock_error::none;
     return true;
 }
@@ -125,6 +159,7 @@ bool socket::accept(socket& out, endpoint& peer) {
     }
     out.close();
     out.handle_ = static_cast<native_socket>(accepted);
+    configure_tcp_socket(accepted);
     out.last_error_ = sock_error::none;
     peer = endpoint_of(sa);
     last_error_ = sock_error::none;
