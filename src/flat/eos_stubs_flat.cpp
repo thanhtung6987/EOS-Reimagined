@@ -2393,10 +2393,11 @@ EOS_DECLARE_FUNC(EOS_EResult) EOS_Sanctions_CopyPlayerSanctionByIndex(EOS_HSanct
     eosr::trace_scope eosr_trace(eosr::global_tracer(), "EOS_Sanctions_CopyPlayerSanctionByIndex", (Options != NULL) ? Options->ApiVersion : 0, eosr::call_mode::sync);
     (void)Handle;
     (void)Options;
-    (void)OutSanction;
-    if (OutSanction != NULL) { *OutSanction = static_cast<EOS_Sanctions_PlayerSanction *>(0); }
-    eosr_trace.returns(eosr::stub_not_implemented_return());
-    return EOS_EResult::EOS_NotImplemented;
+    if (OutSanction == NULL) {
+        return eosr::traced_result(eosr_trace, EOS_EResult::EOS_InvalidParameters);
+    }
+    *OutSanction = static_cast<EOS_Sanctions_PlayerSanction *>(0);
+    return eosr::traced_result(eosr_trace, EOS_EResult::EOS_NotFound);
 }
 
 EOS_DECLARE_FUNC(void) EOS_Sanctions_CreatePlayerSanctionAppeal(EOS_HSanctions Handle, const EOS_Sanctions_CreatePlayerSanctionAppealOptions* Options, void* ClientData, const EOS_Sanctions_CreatePlayerSanctionAppealCallback CompletionDelegate) {
@@ -2420,11 +2421,14 @@ EOS_DECLARE_FUNC(uint32_t) EOS_Sanctions_GetPlayerSanctionCount(EOS_HSanctions H
 EOS_DECLARE_FUNC(void) EOS_Sanctions_QueryActivePlayerSanctions(EOS_HSanctions Handle, const EOS_Sanctions_QueryActivePlayerSanctionsOptions* Options, void* ClientData, const EOS_Sanctions_OnQueryActivePlayerSanctionsCallback CompletionDelegate) {
     eosr::trace_scope eosr_trace(eosr::global_tracer(), "EOS_Sanctions_QueryActivePlayerSanctions", (Options != NULL) ? Options->ApiVersion : 0, eosr::call_mode::async);
     (void)Handle;
-    (void)Options;
-    (void)ClientData;
-    (void)CompletionDelegate;
-    eosr::stub_complete(ClientData,
-        reinterpret_cast<eosr::completion_delegate>(CompletionDelegate), sizeof(EOS_Sanctions_QueryActivePlayerSanctionsCallbackInfo));
+    const EOS_ProductUserId target_id = (Options != NULL) ? Options->TargetUserId : NULL;
+    const EOS_ProductUserId local_id = (Options != NULL && Options->ApiVersion >= 2) ? Options->LocalUserId : NULL;
+    const EOS_EResult code = (Options != NULL && target_id != NULL)
+                                 ? EOS_EResult::EOS_Success
+                                 : EOS_EResult::EOS_InvalidParameters;
+    eosr::stub_complete_sanctions(ClientData,
+        reinterpret_cast<eosr::completion_delegate>(CompletionDelegate),
+        target_id, local_id, code);
 }
 
 // --- eos_sanctions_types.h ---
