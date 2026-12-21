@@ -880,10 +880,10 @@ bool sdk_p2p::on_network_message(const net_envelope& message) {
         std::map<connection_key, connection>::iterator it = connections_.begin();
         while (it != connections_.end()) {
             if (it->first.peer == message.source_id) {
-                // The peer may come back, so the connection is interrupted rather than closed,
-                // which is exactly what the interrupted notification is for.
-                queue_event(pending_event::interrupted, it->first.peer, it->first.socket,
-                            EOS_EConnectionClosedReason::EOS_CCR_Unknown);
+                // Notify the game that the connection closed so engines that only register
+                // P2PConnectionClosed (like Ready or Not) release stale state before reconnect.
+                queue_event(pending_event::closed, it->first.peer, it->first.socket,
+                            EOS_EConnectionClosedReason::EOS_CCR_ClosedByPeer);
                 connections_.erase(it++);
             } else {
                 ++it;
