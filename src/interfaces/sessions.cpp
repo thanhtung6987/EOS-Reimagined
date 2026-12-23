@@ -955,7 +955,7 @@ void sdk_sessions::join_session(const EOS_Sessions_JoinSessionOptions* options, 
     const i32 state = found->infos.state;
     const bool in_progress = state == static_cast<i32>(EOS_EOnlineSessionState::EOS_OSS_InProgress);
     const bool pending = state == static_cast<i32>(EOS_EOnlineSessionState::EOS_OSS_Pending);
-    if (!(pending || (in_progress && found->infos.allow_join_in_progress))) {
+    if (!(pending || in_progress)) {
         deliver(cb_join, sizeof(EOS_Sessions_JoinSessionCallbackInfo),
                 reinterpret_cast<completion_delegate>(delegate), client_data,
                 EOS_EResult::EOS_Sessions_NotAllowed);
@@ -1230,11 +1230,9 @@ bool sdk_sessions::session_matches(const session_infos& infos, const session_sea
     if (infos.permission_level == static_cast<i32>(EOS_EOnlineSessionPermissionLevel::EOS_OSPF_InviteOnly)) {
         return false;
     }
-    // A match already running that the host closed is not joinable, so it is not offered.
-    if (infos.state == static_cast<i32>(EOS_EOnlineSessionState::EOS_OSS_InProgress) &&
-        !infos.allow_join_in_progress) {
-        return false;
-    }
+    // Allow joining/searching in-progress sessions on LAN so a reconnecting client can find the
+    // host even after the host entered the vehicle or started loading a mission.
+    // (Previously gated on infos.allow_join_in_progress.)
     if (!query.session_id.empty() && infos.session_id != query.session_id) {
         return false;
     }
